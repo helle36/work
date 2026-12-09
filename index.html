@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f7f7fb">
+<title>ランダム単語ツール</title>
+<style>
+  :root { color-scheme: light; --ink:#20212a; --muted:#6d7180; --accent:#5b63d8; --line:#dedfea; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:#f7f7fb; color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
+    padding: max(22px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom)); }
+  main { max-width:620px; margin:0 auto; }
+  h1 { font-size:1.45rem; margin:8px 0 5px; }
+  .sub { color:var(--muted); font-size:.92rem; margin:0 0 22px; }
+  .panel { background:white; border:1px solid var(--line); border-radius:20px; padding:20px; box-shadow:0 5px 20px #20212a0a; }
+  .display { min-height:190px; display:flex; flex-direction:column; justify-content:center; align-items:center;
+    text-align:center; background:#f0f1ff; border-radius:16px; padding:24px 14px; margin-bottom:16px; }
+  .eyebrow { color:#6268b8; font-size:.82rem; margin-bottom:12px; }
+  #word { font-size:clamp(2rem,9vw,3.6rem); line-height:1.2; font-weight:750; overflow-wrap:anywhere; }
+  #status { color:var(--muted); font-size:.9rem; margin-top:12px; }
+  button { appearance:none; border:0; border-radius:13px; min-height:52px; padding:12px 18px;
+    font:inherit; font-weight:650; cursor:pointer; }
+  button:active { transform:scale(.985); }
+  .primary { width:100%; background:var(--accent); color:white; font-size:1.08rem; }
+  .secondary { background:#ececf4; color:#303246; }
+  .actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
+  label { display:block; font-weight:700; margin:22px 0 9px; }
+  textarea { width:100%; min-height:170px; resize:vertical; border:1px solid var(--line); border-radius:13px;
+    padding:13px; font:inherit; font-size:16px; line-height:1.6; background:#fff; color:var(--ink); }
+  .hint { color:var(--muted); font-size:.82rem; line-height:1.5; margin:8px 2px 12px; }
+  .save { width:100%; background:#303246; color:white; }
+  .toast { min-height:1.4em; color:#39734b; font-size:.85rem; margin-top:9px; }
+  @media (prefers-reduced-motion:no-preference) { button { transition:transform .08s ease; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>ランダム単語ツール</h1>
+  <p class="sub">単語を1つずつ、重複なしで表示します。</p>
+  <section class="panel">
+    <div class="display" aria-live="polite">
+      <div class="eyebrow">今回の単語</div>
+      <div id="word">準備OK</div>
+      <div id="status">単語リストを登録して「次の単語」を押してください</div>
+    </div>
+    <button class="primary" id="draw">次の単語を表示</button>
+    <div class="actions">
+      <button class="secondary" id="reset">抽選をリセット</button>
+      <button class="secondary" id="clear">表示をクリア</button>
+    </div>
+    <label for="words">単語リスト</label>
+    <textarea id="words" spellcheck="false" placeholder="りんご&#10;みかん&#10;ぶどう&#10;バナナ"></textarea>
+    <p class="hint">1行に1単語ずつ入力してください。リストを編集して「単語リストを保存」を押すと、新しいリストで抽選を始めます。</p>
+    <button class="save" id="save">単語リストを保存</button>
+    <div class="toast" id="toast" role="status"></div>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const STORAGE_KEY = 'random-word-tool-v1';
+  let words = [];
+  let remaining = [];
+  let lastWord = '';
+
+  function shuffle(items) {
+    const a = [...items];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+  function status() {
+    $('status').textContent = words.length
+      ? `残り ${remaining.length} / ${words.length} 個`
+      : '単語リストを登録してください';
+  }
+  function reset(showMessage = true) {
+    remaining = shuffle(words);
+    lastWord = '';
+    $('word').textContent = '準備OK';
+    status();
+    if (showMessage) $('toast').textContent = '抽選をリセットしました。';
+  }
+  function loadWords(text, persist = true) {
+    words = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    remaining = shuffle(words);
+    lastWord = '';
+    $('word').textContent = '準備OK';
+    status();
+    if (persist) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(words)); } catch (_) {}
+    }
+  }
+  $('draw').addEventListener('click', () => {
+    if (!words.length) {
+      $('toast').textContent = '先に単語リストを入力してください。';
+      return;
+    }
+    if (!remaining.length) {
+      $('word').textContent = 'すべて表示しました！';
+      $('status').textContent = '「抽選をリセット」で最初から引き直せます';
+      return;
+    }
+    lastWord = remaining.pop();
+    $('word').textContent = lastWord;
+    status();
+    $('toast').textContent = '';
+  });
+  $('reset').addEventListener('click', () => reset(true));
+  $('clear').addEventListener('click', () => {
+    $('word').textContent = '—';
+    $('toast').textContent = '表示をクリアしました。抽選状況はそのままです。';
+  });
+  $('save').addEventListener('click', () => {
+    loadWords($('words').value);
+    $('toast').textContent = words.length
+      ? `${words.length}個の単語を保存し、抽選を開始しました。`
+      : '単語がありません。1行に1単語ずつ入力してください。';
+  });
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (Array.isArray(saved)) {
+      $('words').value = saved.join('\n');
+      loadWords($('words').value, false);
+    } else {
+      $('words').value = 'りんご\nみかん\nぶどう\nバナナ\nいちご';
+      loadWords($('words').value, false);
+    }
+  } catch (_) {
+    $('words').value = 'りんご\nみかん\nぶどう\nバナナ\nいちご';
+    loadWords($('words').value, false);
+  }
+})();
+</script>
+</body>
+</html>
